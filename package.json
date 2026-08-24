@@ -1,0 +1,33 @@
+{
+  "name": "api-zstd-compression",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CloudFront, ALB, and ECS demo for transparent zstd compression of FastAPI responses",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "cdk": "cdk",
+    "diff": "cdk diff",
+    "synth": "cdk synth",
+    "deploy": "cdk deploy",
+    "destroy": "cdk destroy",
+    "test": "tsx --test test/*.test.ts",
+    "setup:python": "python3 -m venv .venv && .venv/bin/python -m pip install --upgrade pip && .venv/bin/python -m pip install -r app/requirements-dev.txt",
+    "test:app": ".venv/bin/python -m pytest app/tests",
+    "benchmark": ".venv/bin/python scripts/benchmark.py"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "2.266.0",
+    "constructs": "10.8.1",
+    "source-map-support": "0.5.21"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "aws-cdk": "2.1138.0",
+    "tsx": "4.23.12",
+    "typescript": "7.0.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
+
