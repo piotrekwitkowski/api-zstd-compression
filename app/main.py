@@ -34,6 +34,16 @@ def _environment_bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _environment_int_tuple(name: str) -> tuple[int, ...]:
+    raw = os.getenv(name, "")
+    if not raw.strip():
+        return ()
+    try:
+        return tuple(int(value.strip()) for value in raw.split(","))
+    except ValueError as error:
+        raise RuntimeError(f"{name} must be a comma-separated integer list") from error
+
+
 app = FastAPI(
     title="FastAPI zstd compression demo",
     version="0.1.0",
@@ -47,6 +57,9 @@ app.add_middleware(
         flush_each_stream_chunk=_environment_bool(
             "ZSTD_STREAM_FLUSH_EACH_CHUNK",
             True,
+        ),
+        allowed_override_levels=_environment_int_tuple(
+            "ZSTD_ALLOWED_LEVEL_OVERRIDES",
         ),
     ),
 )
@@ -174,4 +187,3 @@ async def _stream_document(
     if chunk:
         yield bytes(chunk)
     yield b"]}"
-

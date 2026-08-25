@@ -18,6 +18,7 @@ class ZstdCompressionSettings:
     level: int = 3
     minimum_size: int = 1024
     flush_each_stream_chunk: bool = True
+    allowed_override_levels: tuple[int, ...] = ()
 
 
 class ZstdCompressionMiddleware:
@@ -31,7 +32,13 @@ class ZstdCompressionMiddleware:
     ) -> None:
         self.app = app
         self.settings = settings or ZstdCompressionSettings()
-        self.compressor = zstandard.ZstdCompressor(level=self.settings.level)
+        levels = {
+            self.settings.level,
+            *self.settings.allowed_override_levels,
+        }
+        self.compressors = {
+            level: zstandard.ZstdCompressor(level=level) for level in levels
+        }
 
     async def __call__(
         self,
@@ -50,6 +57,12 @@ class ZstdCompressionMiddleware:
         )
         method = str(scope.get("method", "GET")).upper()
         path = str(scope.get("path", ""))
+        compression_level = _compression_level(
+            request_headers,
+            default=self.settings.level,
+            allowed_overrides=self.settings.allowed_override_levels,
+        )
+        compressor = self.compressors[compression_level]
 
         response_start: Message | None = None
         response_is_eligible = False
@@ -82,6 +95,9 @@ class ZstdCompressionMiddleware:
                 )
                 headers.append((b"content-encoding", b"zstd"))
                 headers.append((b"x-compression-mode", mode.encode("ascii")))
+                headers.append(
+                    (b"x-zstd-level", str(compression_level).encode("ascii")),
+                )
                 if content_length is not None:
                     headers.append(
                         (b"content-length", str(content_length).encode("ascii")),
@@ -142,7 +158,7 @@ class ZstdCompressionMiddleware:
                     return
 
                 started_at = time.perf_counter()
-                compressed = self.compressor.compress(body)
+                compressed = compressor.compress(body)
                 elapsed = time.perf_counter() - started_at
                 await send_start(
                     mode="buffered",
@@ -167,7 +183,7 @@ class ZstdCompressionMiddleware:
                 return
 
             if stream_compressor is None:
-                stream_compressor = self.compressor.compressobj()
+                stream_compressor = compressor.compressobj()
                 await send_start(mode="streamed")
 
             started_at = time.perf_counter()
@@ -237,6 +253,24 @@ def _response_can_be_compressed(
             b"image/svg+xml",
         }
     )
+
+
+def _compression_level(
+    headers: dict[bytes, bytes],
+    *,
+    default: int,
+    allowed_overrides: tuple[int, ...],
+) -> int:
+    if not allowed_overrides:
+        return default
+    raw_level = headers.get(b"x-zstd-level")
+    if raw_level is None:
+        return default
+    try:
+        requested_level = int(raw_level)
+    except ValueError:
+        return default
+    return requested_level if requested_level in allowed_overrides else default
 
 
 def _accepts_encoding(header_value: str, encoding: str) -> bool:
@@ -341,4 +375,3 @@ def _log_compression(
         seconds * 1000,
         throughput_mib_s,
     )
-

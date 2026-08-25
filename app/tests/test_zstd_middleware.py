@@ -24,6 +24,7 @@ def _run_app(
     app: TestApp,
     *,
     accept_encoding: str = "zstd",
+    extra_headers: list[tuple[bytes, bytes]] | None = None,
 ) -> list[Message]:
     messages: list[Message] = []
     request_sent = False
@@ -47,7 +48,10 @@ def _run_app(
         "path": "/test",
         "raw_path": b"/test",
         "query_string": b"",
-        "headers": [(b"accept-encoding", accept_encoding.encode("ascii"))],
+        "headers": [
+            (b"accept-encoding", accept_encoding.encode("ascii")),
+            *(extra_headers or []),
+        ],
         "client": ("127.0.0.1", 1234),
         "server": ("test", 443),
     }
@@ -99,6 +103,7 @@ def test_buffered_response_is_compressed_with_content_length() -> None:
 
     assert headers[b"content-encoding"] == b"zstd"
     assert headers[b"x-compression-mode"] == b"buffered"
+    assert headers[b"x-zstd-level"] == b"3"
     assert int(headers[b"content-length"]) == len(compressed)
     assert int(headers[b"x-original-content-length"]) == len(original)
     assert b"Accept-Encoding" in headers[b"vary"]
@@ -220,3 +225,61 @@ def test_accept_encoding_quality_values() -> None:
     assert _accepts_encoding("gzip, *;q=0.5", "zstd")
     assert not _accepts_encoding("gzip, zstd;q=0, *;q=1", "zstd")
     assert not _accepts_encoding("", "zstd")
+
+
+def test_allow_listed_compression_level_override() -> None:
+    original = b'{"payload":"' + (b"x" * 4096) + b'"}'
+
+    async def inner_app(scope: Any, receive: Any, send: Any) -> None:
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 200,
+                "headers": [(b"content-type", b"application/json")],
+            },
+        )
+        await send({"type": "http.response.body", "body": original})
+
+    app = ZstdCompressionMiddleware(
+        inner_app,
+        settings=ZstdCompressionSettings(
+            minimum_size=64,
+            allowed_override_levels=(-100, -5, 1),
+        ),
+    )
+    messages = _run_app(
+        app,
+        extra_headers=[(b"x-zstd-level", b"-100")],
+    )
+
+    assert _headers(messages[0])[b"x-zstd-level"] == b"-100"
+    assert zstandard.ZstdDecompressor().decompress(_body(messages)) == original
+
+
+def test_disallowed_compression_level_uses_default() -> None:
+    original = b'{"payload":"' + (b"x" * 4096) + b'"}'
+
+    async def inner_app(scope: Any, receive: Any, send: Any) -> None:
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 200,
+                "headers": [(b"content-type", b"application/json")],
+            },
+        )
+        await send({"type": "http.response.body", "body": original})
+
+    app = ZstdCompressionMiddleware(
+        inner_app,
+        settings=ZstdCompressionSettings(
+            level=3,
+            minimum_size=64,
+            allowed_override_levels=(-5, 1),
+        ),
+    )
+    messages = _run_app(
+        app,
+        extra_headers=[(b"x-zstd-level", b"22")],
+    )
+
+    assert _headers(messages[0])[b"x-zstd-level"] == b"3"

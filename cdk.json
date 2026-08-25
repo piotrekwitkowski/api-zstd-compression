@@ -4,7 +4,7 @@
     "instanceType": "c7i.large",
     "cpuArchitecture": "x86_64",
     "desiredCount": 1,
-    "zstdLevel": 3,
+    "zstdLevel": 1,
     "@aws-cdk/aws-cloudfront:defaultSecurityPolicyTLSv1.2_2021": true,
     "@aws-cdk/aws-ecs:removeDefaultDeploymentAlarm": true,
     "@aws-cdk/aws-signer:signingProfileNamePassedToCfn": true,

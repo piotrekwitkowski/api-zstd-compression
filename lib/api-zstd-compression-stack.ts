@@ -40,7 +40,7 @@ export class ApiZstdCompressionStack extends Stack {
     const instanceType = instanceTypeName ?? 'c7i.large';
     const architecture = architectureName ?? 'x86_64';
     const desiredCount = Number(desiredCountContext ?? 1);
-    const zstdLevel = Number(zstdLevelContext ?? 3);
+    const zstdLevel = Number(zstdLevelContext ?? 1);
 
     if (!['x86_64', 'arm64'].includes(architecture)) {
       throw new Error(
@@ -136,6 +136,8 @@ export class ApiZstdCompressionStack extends Stack {
         ZSTD_LEVEL: String(zstdLevel),
         ZSTD_MINIMUM_SIZE: '1024',
         ZSTD_STREAM_FLUSH_EACH_CHUNK: 'true',
+        // Demo-only allow-list for comparing latency/ratio without redeploying.
+        ZSTD_ALLOWED_LEVEL_OVERRIDES: '-100,-20,-5,-1,1,3',
       },
       logging: ecs.LogDrivers.awsLogs({
         logGroup,
