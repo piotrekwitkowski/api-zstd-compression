@@ -8,7 +8,9 @@ from collections.abc import AsyncIterator
 
 import zstandard
 from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from zstd_middleware import ZstdCompressionMiddleware, ZstdCompressionSettings
 
@@ -16,9 +18,6 @@ logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
     format="%(asctime)s %(levelname)s %(name)s %(message)s",
 )
-
-MAX_RESPONSE_BYTES = 64 * 1024 * 1024
-
 
 def _environment_int(name: str, default: int) -> int:
     try:
@@ -44,6 +43,58 @@ def _environment_int_tuple(name: str) -> tuple[int, ...]:
         raise RuntimeError(f"{name} must be a comma-separated integer list") from error
 
 
+def _environment_str_tuple(name: str) -> tuple[str, ...]:
+    raw = os.getenv(name, "")
+    return tuple(value.strip() for value in raw.split(",") if value.strip())
+
+
+MAX_RESPONSE_BYTES = _environment_int(
+    "MAX_RESPONSE_BYTES",
+    64 * 1024 * 1024,
+)
+PUBLIC_WEB_ORIGINS = _environment_str_tuple("PUBLIC_WEB_ORIGINS")
+
+
+class PublicResponseHeadersMiddleware:
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        allowed_origins: tuple[str, ...],
+    ) -> None:
+        self.app = app
+        self.allowed_origins = set(allowed_origins)
+
+    async def __call__(
+        self,
+        scope: Scope,
+        receive: Receive,
+        send: Send,
+    ) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        request_headers = {
+            name.lower(): value for name, value in scope.get("headers", [])
+        }
+        origin = request_headers.get(b"origin", b"").decode("latin-1")
+
+        async def send_with_timing_header(message: Message) -> None:
+            if (
+                message["type"] == "http.response.start"
+                and origin in self.allowed_origins
+            ):
+                headers = list(message.get("headers", []))
+                headers.append(
+                    (b"timing-allow-origin", origin.encode("latin-1")),
+                )
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, send_with_timing_header)
+
+
 app = FastAPI(
     title="FastAPI zstd compression demo",
     version="0.1.0",
@@ -61,8 +112,34 @@ app.add_middleware(
         allowed_override_levels=_environment_int_tuple(
             "ZSTD_ALLOWED_LEVEL_OVERRIDES",
         ),
+        allow_query_overrides=_environment_bool(
+            "ZSTD_ALLOW_QUERY_OVERRIDES",
+            False,
+        ),
     ),
 )
+if PUBLIC_WEB_ORIGINS:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(PUBLIC_WEB_ORIGINS),
+        allow_methods=["GET", "HEAD", "OPTIONS"],
+        allow_headers=[],
+        expose_headers=[
+            "Content-Encoding",
+            "Content-Length",
+            "Server-Timing",
+            "Via",
+            "X-Cache",
+            "X-Compression-Mode",
+            "X-Original-Content-Length",
+            "X-Zstd-Level",
+        ],
+        max_age=3600,
+    )
+    app.add_middleware(
+        PublicResponseHeadersMiddleware,
+        allowed_origins=PUBLIC_WEB_ORIGINS,
+    )
 
 
 @app.get("/health")

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import time
+import urllib.parse
 from dataclasses import dataclass
 from typing import Iterable
 
@@ -19,6 +20,7 @@ class ZstdCompressionSettings:
     minimum_size: int = 1024
     flush_each_stream_chunk: bool = True
     allowed_override_levels: tuple[int, ...] = ()
+    allow_query_overrides: bool = False
 
 
 class ZstdCompressionMiddleware:
@@ -51,16 +53,31 @@ class ZstdCompressionMiddleware:
             return
 
         request_headers = _headers_to_dict(scope.get("headers", []))
+        query_parameters = urllib.parse.parse_qs(
+            bytes(scope.get("query_string", b"")).decode("latin-1"),
+            keep_blank_values=True,
+        )
         accepts_zstd = _accepts_encoding(
             request_headers.get(b"accept-encoding", b"").decode("latin-1"),
             "zstd",
         )
+        if (
+            self.settings.allow_query_overrides
+            and _query_value(query_parameters, "compression").lower()
+            == "identity"
+        ):
+            accepts_zstd = False
         method = str(scope.get("method", "GET")).upper()
         path = str(scope.get("path", ""))
         compression_level = _compression_level(
             request_headers,
             default=self.settings.level,
             allowed_overrides=self.settings.allowed_override_levels,
+            query_override=(
+                _query_value(query_parameters, "zstd_level")
+                if self.settings.allow_query_overrides
+                else ""
+            ),
         )
         compressor = self.compressors[compression_level]
 
@@ -260,17 +277,30 @@ def _compression_level(
     *,
     default: int,
     allowed_overrides: tuple[int, ...],
+    query_override: str = "",
 ) -> int:
     if not allowed_overrides:
         return default
-    raw_level = headers.get(b"x-zstd-level")
-    if raw_level is None:
+    raw_level = (
+        query_override.encode("ascii", errors="ignore")
+        if query_override
+        else headers.get(b"x-zstd-level")
+    )
+    if not raw_level:
         return default
     try:
         requested_level = int(raw_level)
     except ValueError:
         return default
     return requested_level if requested_level in allowed_overrides else default
+
+
+def _query_value(
+    query_parameters: dict[str, list[str]],
+    name: str,
+) -> str:
+    values = query_parameters.get(name, [])
+    return values[-1].strip() if values else ""
 
 
 def _accepts_encoding(header_value: str, encoding: str) -> bool:

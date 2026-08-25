@@ -13,7 +13,11 @@
     "test": "tsx --test test/*.test.ts",
     "setup:python": "python3 -m venv .venv && .venv/bin/python -m pip install --upgrade pip && .venv/bin/python -m pip install -r app/requirements-dev.txt",
     "test:app": ".venv/bin/python -m pytest app/tests",
-    "benchmark": ".venv/bin/python scripts/benchmark.py"
+    "benchmark": ".venv/bin/python scripts/benchmark.py",
+    "web:install": "npm install --prefix web",
+    "web:dev": "npm run dev --prefix web",
+    "web:build": "npm run build --prefix web",
+    "web:preview": "npm run preview --prefix web"
   },
   "dependencies": {
     "aws-cdk-lib": "2.266.0",
@@ -30,4 +34,3 @@
     "node": ">=22"
   }
 }
-

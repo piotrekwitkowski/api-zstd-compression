@@ -1,5 +1,7 @@
 # FastAPI zstd compression behind CloudFront
 
+Live demo: https://piotrekwitkowski.github.io/api-zstd-compression/
+
 This demo measures transparent zstd compression for dynamic API responses:
 
 ```text

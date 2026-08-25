@@ -138,6 +138,10 @@ export class ApiZstdCompressionStack extends Stack {
         ZSTD_STREAM_FLUSH_EACH_CHUNK: 'true',
         // Demo-only allow-list for comparing latency/ratio without redeploying.
         ZSTD_ALLOWED_LEVEL_OVERRIDES: '-100,-20,-5,-1,1,3',
+        ZSTD_ALLOW_QUERY_OVERRIDES: 'true',
+        MAX_RESPONSE_BYTES: String(8 * 1024 * 1024),
+        PUBLIC_WEB_ORIGINS:
+          'https://piotrekwitkowski.github.io,http://localhost:5173',
       },
       logging: ecs.LogDrivers.awsLogs({
         logGroup,

@@ -25,6 +25,7 @@ def _run_app(
     *,
     accept_encoding: str = "zstd",
     extra_headers: list[tuple[bytes, bytes]] | None = None,
+    query_string: bytes = b"",
 ) -> list[Message]:
     messages: list[Message] = []
     request_sent = False
@@ -47,7 +48,7 @@ def _run_app(
         "scheme": "https",
         "path": "/test",
         "raw_path": b"/test",
-        "query_string": b"",
+        "query_string": query_string,
         "headers": [
             (b"accept-encoding", accept_encoding.encode("ascii")),
             *(extra_headers or []),
@@ -283,3 +284,55 @@ def test_disallowed_compression_level_uses_default() -> None:
     )
 
     assert _headers(messages[0])[b"x-zstd-level"] == b"3"
+
+
+def test_query_override_can_force_identity_for_public_demo() -> None:
+    original = b'{"payload":"' + (b"x" * 4096) + b'"}'
+
+    async def inner_app(scope: Any, receive: Any, send: Any) -> None:
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 200,
+                "headers": [(b"content-type", b"application/json")],
+            },
+        )
+        await send({"type": "http.response.body", "body": original})
+
+    app = ZstdCompressionMiddleware(
+        inner_app,
+        settings=ZstdCompressionSettings(
+            minimum_size=64,
+            allow_query_overrides=True,
+        ),
+    )
+    messages = _run_app(app, query_string=b"compression=identity")
+
+    assert b"content-encoding" not in _headers(messages[0])
+    assert _body(messages) == original
+
+
+def test_query_override_can_select_allow_listed_level() -> None:
+    original = b'{"payload":"' + (b"x" * 4096) + b'"}'
+
+    async def inner_app(scope: Any, receive: Any, send: Any) -> None:
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 200,
+                "headers": [(b"content-type", b"application/json")],
+            },
+        )
+        await send({"type": "http.response.body", "body": original})
+
+    app = ZstdCompressionMiddleware(
+        inner_app,
+        settings=ZstdCompressionSettings(
+            minimum_size=64,
+            allowed_override_levels=(-5, 1),
+            allow_query_overrides=True,
+        ),
+    )
+    messages = _run_app(app, query_string=b"zstd_level=-5")
+
+    assert _headers(messages[0])[b"x-zstd-level"] == b"-5"
