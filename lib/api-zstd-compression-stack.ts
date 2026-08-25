@@ -17,6 +17,7 @@ import * as logs from 'aws-cdk-lib/aws-logs';
 import { Construct } from 'constructs';
 
 type CpuArchitectureName = 'x86_64' | 'arm64';
+const LIBZSTD_MIN_COMPRESSION_LEVEL = -131_072;
 
 export class ApiZstdCompressionStack extends Stack {
   public constructor(scope: Construct, id: string, props?: StackProps) {
@@ -50,8 +51,14 @@ export class ApiZstdCompressionStack extends Stack {
     if (!Number.isInteger(desiredCount) || desiredCount < 1) {
       throw new Error('desiredCount must be a positive integer');
     }
-    if (!Number.isInteger(zstdLevel) || zstdLevel < -7 || zstdLevel > 22) {
-      throw new Error('zstdLevel must be an integer between -7 and 22');
+    if (
+      !Number.isInteger(zstdLevel) ||
+      zstdLevel < LIBZSTD_MIN_COMPRESSION_LEVEL ||
+      zstdLevel > 22
+    ) {
+      throw new Error(
+        `zstdLevel must be an integer between ${LIBZSTD_MIN_COMPRESSION_LEVEL} and 22`,
+      );
     }
 
     const isArm = architecture === 'arm64';
@@ -137,7 +144,8 @@ export class ApiZstdCompressionStack extends Stack {
         ZSTD_MINIMUM_SIZE: '1024',
         ZSTD_STREAM_FLUSH_EACH_CHUNK: 'true',
         // Demo-only allow-list for comparing latency/ratio without redeploying.
-        ZSTD_ALLOWED_LEVEL_OVERRIDES: '-100,-20,-5,-1,1,3',
+        ZSTD_ALLOWED_LEVEL_OVERRIDES:
+          '-100,-50,-20,-10,-7,-5,-3,-2,-1,0,1,2,3,4,5',
         ZSTD_ALLOW_QUERY_OVERRIDES: 'true',
         MAX_RESPONSE_BYTES: String(8 * 1024 * 1024),
         PUBLIC_WEB_ORIGINS:

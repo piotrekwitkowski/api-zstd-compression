@@ -329,10 +329,17 @@ def test_query_override_can_select_allow_listed_level() -> None:
         inner_app,
         settings=ZstdCompressionSettings(
             minimum_size=64,
-            allowed_override_levels=(-5, 1),
+            allowed_override_levels=(-5, 0, 1),
             allow_query_overrides=True,
         ),
     )
     messages = _run_app(app, query_string=b"zstd_level=-5")
 
     assert _headers(messages[0])[b"x-zstd-level"] == b"-5"
+
+    default_messages = _run_app(app, query_string=b"zstd_level=0")
+    assert _headers(default_messages[0])[b"x-zstd-level"] == b"0"
+    assert (
+        zstandard.ZstdDecompressor().decompress(_body(default_messages))
+        == original
+    )

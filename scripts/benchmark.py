@@ -45,6 +45,14 @@ def compression_duration_ms(server_timing: str | None) -> float | None:
     return float(match.group(1)) if match else None
 
 
+def compression_label(level: int) -> str:
+    if level < 0:
+        return f"fast {abs(level)}"
+    if level == 0:
+        return "default (0)"
+    return f"level {level}"
+
+
 def request_once(
     url: str,
     encoding: str,
@@ -128,8 +136,8 @@ def main() -> None:
     )
     parser.add_argument(
         "--zstd-levels",
-        default="-100,-20,-5,-1,1,3",
-        help="Comma-separated zstd levels to compare",
+        default="-100,-50,-20,-10,-7,-5,-3,-2,-1,0,1,2,3,4,5",
+        help="Comma-separated libzstd compression settings to compare",
     )
     parser.add_argument(
         "--read-size",
@@ -147,7 +155,7 @@ def main() -> None:
     ]
     configurations = [("identity", "identity", None)]
     configurations.extend(
-        (f"zstd {level}", "zstd", level) for level in levels
+        (compression_label(level), "zstd", level) for level in levels
     )
     for label, encoding, level in configurations:
         for _ in range(arguments.warmups):
@@ -174,7 +182,7 @@ def main() -> None:
             else "     -"
         )
         print(
-            f"{label:10s} returned={sample.content_encoding:8s} "
+            f"{label:12s} returned={sample.content_encoding:8s} "
             f"level={sample.zstd_level:>4s} "
             f"decoded={sample.decoded_bytes:10d}B "
             f"wire={sample.wire_bytes:10d}B ratio={ratio:.4f} "

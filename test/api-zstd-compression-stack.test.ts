@@ -73,3 +73,43 @@ test('rejects an architecture and instance-family mismatch', () => {
   );
 });
 
+test('allows libzstd fast-mode settings below negative seven', () => {
+  const app = new cdk.App({
+    context: {
+      instanceType: 'c7i.large',
+      cpuArchitecture: 'x86_64',
+      zstdLevel: -100,
+    },
+  });
+  const stack = new ApiZstdCompressionStack(app, 'FastModeStack', {
+    env: { account: '111111111111', region: 'eu-west-1' },
+  });
+  const template = Template.fromStack(stack);
+
+  template.hasResourceProperties('AWS::ECS::TaskDefinition', {
+    ContainerDefinitions: Match.arrayWith([
+      Match.objectLike({
+        Environment: Match.arrayWith([
+          Match.objectLike({ Name: 'ZSTD_LEVEL', Value: '-100' }),
+        ]),
+      }),
+    ]),
+  });
+});
+
+test('exposes the dense benchmark level allow-list', () => {
+  const template = synthesizeTemplate();
+
+  template.hasResourceProperties('AWS::ECS::TaskDefinition', {
+    ContainerDefinitions: Match.arrayWith([
+      Match.objectLike({
+        Environment: Match.arrayWith([
+          Match.objectLike({
+            Name: 'ZSTD_ALLOWED_LEVEL_OVERRIDES',
+            Value: '-100,-50,-20,-10,-7,-5,-3,-2,-1,0,1,2,3,4,5',
+          }),
+        ]),
+      }),
+    ]),
+  });
+});

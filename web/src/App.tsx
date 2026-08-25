@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   AppLayout,
-  Badge,
   Box,
   Button,
   ColumnLayout,
@@ -19,6 +18,7 @@ import {
 } from '@cloudscape-design/components';
 import type { SelectProps } from '@cloudscape-design/components/select';
 import { bufferedBenchmark } from './data';
+import { SweetSpotChart } from './SweetSpotChart';
 
 const API_BASE =
   import.meta.env.VITE_API_BASE_URL ??
@@ -35,12 +35,23 @@ const payloadOptions: SelectProps.Option[] = [
   { label: 'Large · 1.55 MB', value: '5000' },
 ];
 
-const levelOptions: SelectProps.Option[] = [-100, -20, -5, -1, 1, 3].map(
-  (level) => ({
-    label: String(level),
-    value: String(level),
-  }),
-);
+const levelOptions: SelectProps.Option[] = [
+  { label: 'Fast 100 · extreme', value: '-100' },
+  { label: 'Fast 50', value: '-50' },
+  { label: 'Fast 20', value: '-20' },
+  { label: 'Fast 10', value: '-10' },
+  { label: 'Fast 7', value: '-7' },
+  { label: 'Fast 5', value: '-5' },
+  { label: 'Fast 3', value: '-3' },
+  { label: 'Fast 2', value: '-2' },
+  { label: 'Fast 1', value: '-1' },
+  { label: 'Default · level 3', value: '0' },
+  { label: 'Level 1', value: '1' },
+  { label: 'Level 2', value: '2' },
+  { label: 'Level 3', value: '3' },
+  { label: 'Level 4', value: '4' },
+  { label: 'Level 5', value: '5' },
+];
 
 const compressionOptions: SelectProps.Option[] = [
   { label: 'Auto · browser negotiation', value: 'auto' },
@@ -224,7 +235,6 @@ export default function App() {
                 </p>
                 <div className="lab-hero__status">
                   {healthIndicator}
-                  <Badge color="blue">Cache disabled</Badge>
                 </div>
               </div>
               <div className="request-trace" aria-label="Request path">
@@ -290,8 +300,8 @@ export default function App() {
                       />
                     </FormField>
                     <FormField
-                      label="zstd level"
-                      description="Applied only when the browser negotiates zstd."
+                      label="libzstd setting"
+                      description="Negative values are fast modes. Zero selects libzstd's default level 3."
                     >
                       <Select
                         selectedOption={level}
@@ -421,67 +431,81 @@ export default function App() {
                 </Header>
               }
             >
-              <Table
-                items={bufferedBenchmark}
-                variant="embedded"
-                columnDefinitions={[
-                  {
-                    id: 'setting',
-                    header: 'Setting',
-                    cell: (item) => (
-                      <span className="data-label">{item.setting}</span>
-                    ),
-                    sortingField: 'setting',
-                  },
-                  {
-                    id: 'wire',
-                    header: 'Wire body',
-                    cell: (item) => formatBytes(item.wireBytes),
-                    sortingField: 'wireBytes',
-                  },
-                  {
-                    id: 'ratio',
-                    header: 'Wire ratio',
-                    cell: (item) => `${(item.ratio * 100).toFixed(2)}%`,
-                    sortingField: 'ratio',
-                  },
-                  {
-                    id: 'median',
-                    header: 'Median',
-                    cell: (item) => `${item.medianMs.toFixed(2)} ms`,
-                    sortingField: 'medianMs',
-                  },
-                  {
-                    id: 'compression',
-                    header: 'Origin compression',
-                    cell: (item) =>
-                      item.compressionMs === undefined
-                        ? '—'
-                        : `${item.compressionMs.toFixed(3)} ms`,
-                    sortingField: 'compressionMs',
-                  },
-                ]}
-                empty={
-                  <Box textAlign="center" color="inherit">
-                    No benchmark data
-                  </Box>
-                }
-              />
+              <SpaceBetween size="l">
+                <SweetSpotChart data={bufferedBenchmark} />
+                <div className="benchmark-table">
+                  <div className="benchmark-table__heading">
+                    <h3>Exact measurements</h3>
+                    <p>
+                      Median end-to-end duration and origin timing for every
+                      plotted setting, plus the uncompressed baseline.
+                      “Default” uses libzstd input 0, which selects its default
+                      level 3.
+                    </p>
+                  </div>
+                  <Table
+                    items={bufferedBenchmark}
+                    variant="embedded"
+                    columnDefinitions={[
+                      {
+                        id: 'setting',
+                        header: 'Setting',
+                        cell: (item) => (
+                          <span className="data-label">{item.setting}</span>
+                        ),
+                        sortingField: 'setting',
+                      },
+                      {
+                        id: 'wire',
+                        header: 'Wire body',
+                        cell: (item) => formatBytes(item.wireBytes),
+                        sortingField: 'wireBytes',
+                      },
+                      {
+                        id: 'ratio',
+                        header: 'Wire ratio',
+                        cell: (item) => `${(item.ratio * 100).toFixed(2)}%`,
+                        sortingField: 'ratio',
+                      },
+                      {
+                        id: 'median',
+                        header: 'Median',
+                        cell: (item) => `${item.medianMs.toFixed(2)} ms`,
+                        sortingField: 'medianMs',
+                      },
+                      {
+                        id: 'compression',
+                        header: 'Origin compression',
+                        cell: (item) =>
+                          item.compressionMs === undefined
+                            ? '—'
+                            : `${item.compressionMs.toFixed(3)} ms`,
+                        sortingField: 'compressionMs',
+                      },
+                    ]}
+                    empty={
+                      <Box textAlign="center" color="inherit">
+                        No benchmark data
+                      </Box>
+                    }
+                  />
+                </div>
+              </SpaceBetween>
             </Container>
 
             <Container>
               <ColumnLayout columns={3} borders="vertical">
                 <div>
                   <div className="lab-kicker">Buffered default</div>
-                  <Box variant="h2">zstd level 1</Box>
+                  <Box variant="h2">Level 1</Box>
                   <Box color="text-body-secondary">
-                    The best measured end-to-end result for the representative
-                    buffered payload.
+                    The observed Pareto knee: near-minimum wire size without
+                    the extra CPU cost of higher levels.
                   </Box>
                 </div>
                 <div>
                   <div className="lab-kicker">Streaming latency</div>
-                  <Box variant="h2">Start with -5</Box>
+                  <Box variant="h2">Start with Fast 5</Box>
                   <Box color="text-body-secondary">
                     Lower first-byte delay when compressed chunks pass through
                     the CDN.

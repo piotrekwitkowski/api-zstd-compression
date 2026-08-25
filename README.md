@@ -31,9 +31,15 @@ Compression logs include the input and output sizes, compression ratio,
 compression CPU time, and effective compression throughput.
 
 For this benchmark deployment only, the allow-listed `X-Zstd-Level` request
-header can select `-100`, `-20`, `-5`, `-1`, `1`, or `3`. Requests for other
-levels fall back to the configured default. Remove
-`ZSTD_ALLOWED_LEVEL_OVERRIDES` when adapting the middleware for production.
+header can select fast modes from `-100` through `-1`; `0` for libzstd's
+default level `3`; or regular levels from `1` through `5`. The exact sampled
+values are defined in the CDK stack. Requests for other settings fall back to
+the configured application default. Remove `ZSTD_ALLOWED_LEVEL_OVERRIDES`
+when adapting the middleware for production.
+
+These values are libzstd encoder controls, not part of the zstd wire format.
+In the command-line tool, API level `-5` corresponds to `--fast=5`; `zstd -5`
+instead means regular positive level `5`.
 
 ## Prerequisites
 
@@ -120,7 +126,7 @@ npm run benchmark -- \
   'https://DISTRIBUTION' \
   --path '/buffered?records=10000&text_size=512' \
   --runs 10 \
-  --zstd-levels=-100,-20,-5,-1,1,3
+  --zstd-levels=-100,-50,-20,-10,-7,-5,-3,-2,-1,0,1,2,3,4,5
 
 npm run benchmark -- \
   'https://DISTRIBUTION' \
@@ -137,28 +143,42 @@ The benchmark performs two warm-up requests per configuration by default and
 reports median and p95 end-to-end latency, TTFB, compression ratio, and
 buffered origin compression time.
 
-## Initial result
+## Buffered benchmark result
 
 On 2026-08-25, a single one-vCPU task on `c7i.large` produced this result
 through CloudFront for a 1.55 MB buffered JSON response:
 
 | Setting | Wire bytes | Median | Origin compression |
 | --- | ---: | ---: | ---: |
-| identity | 1,549,098 | 106.27 ms | - |
-| zstd `-100` | 1,018,742 | 90.95 ms | 0.545 ms |
-| zstd `-5` | 216,031 | 67.96 ms | 0.823 ms |
-| zstd `-1` | 95,094 | 60.69 ms | 0.876 ms |
-| zstd `1` | 63,237 | 56.34 ms | 0.957 ms |
-| zstd `3` | 63,957 | 58.22 ms | 1.434 ms |
+| identity | 1,549,098 | 147.59 ms | - |
+| Fast 100 (`-100`) | 1,018,742 | 117.04 ms | 0.528 ms |
+| Fast 50 (`-50`) | 1,014,853 | 117.06 ms | 0.554 ms |
+| Fast 20 (`-20`) | 515,012 | 86.69 ms | 0.638 ms |
+| Fast 10 (`-10`) | 339,554 | 77.61 ms | 0.756 ms |
+| Fast 7 (`-7`) | 273,939 | 70.91 ms | 0.828 ms |
+| Fast 5 (`-5`) | 216,031 | 67.09 ms | 0.861 ms |
+| Fast 3 (`-3`) | 141,848 | 62.11 ms | 0.879 ms |
+| Fast 2 (`-2`) | 121,237 | 60.18 ms | 0.869 ms |
+| Fast 1 (`-1`) | 95,094 | 57.32 ms | 0.938 ms |
+| Level 1 | 63,237 | 56.91 ms | 1.034 ms |
+| Level 2 | 64,887 | 56.72 ms | 1.081 ms |
+| Level 3 | 63,957 | 55.85 ms | 1.484 ms |
+| Level 4 | 63,948 | 55.67 ms | 1.651 ms |
+| Level 5 | 58,926 | 58.29 ms | 4.591 ms |
+| Default | 63,957 | 57.22 ms | 1.475 ms |
 
-For this workload, zstd level `1` is the best buffered starting point. The
-fastest compressor setting (`-100`) uses about 0.4 ms less CPU than level `1`
-but sends roughly 16 times as many bytes, so it is not the fastest response.
+`Default` uses libzstd input `0`, which selects its default level `3`.
+
+For this workload, level `1` is the observed Pareto knee. Levels `2` through
+`4` used more origin CPU without reducing the payload, while level `5` saved
+only another 4,311 bytes at an additional 3.557 ms of compression time.
+End-to-end medians include network variation, so the chart uses origin
+compression time and deterministic wire ratio to identify the trade-off.
 
 Streaming has a different tradeoff. With 100 records per application chunk,
-level `-5` preserved a much lower TTFB than levels `1` and `3`, while still
-reducing the 1.55 MB response to about 194 KB. If one level must cover both
-buffered and streamed responses, `-1` is a reasonable latency-first
+Fast 5 preserved a much lower TTFB than levels `1` and `3`, while still
+reducing the 1.55 MB response to about 194 KB. If one setting must cover both
+buffered and streamed responses, Fast 1 is a reasonable latency-first
 compromise. Re-test with production payloads and chunk sizes before choosing a
 default.
 
